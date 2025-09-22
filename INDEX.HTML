@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEXT GEN-RAILEASE</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #1a202c; /* Dark background */
+            color: #e2e8f0; /* Light text */
+        }
+        .train-card, .coach-selector {
+            transition: all 0.2s ease-in-out;
+        }
+        .train-card:hover, .coach-selector:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 10px 15px -3px rgba(251, 191, 36, 0.2), 0 4px 6px -2px rgba(251, 191, 36, 0.1);
+        }
+        .berth {
+            transition: all 0.2s ease-in-out;
+            cursor: pointer;
+            border-radius: 0.375rem; /* rounded-md */
+        }
+        .berth.selected {
+            background-color: #fca5a5 !important; /* Rose-400 */
+            color: #450a0a !important; /* Rose-950 */
+            transform: scale(1.08);
+            box-shadow: 0 4px 6px -1px rgba(252, 165, 165, 0.5), 0 2px 4px -2px rgba(252, 165, 165, 0.3);
+        }
+        .berth.unavailable {
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+        .berth-tooltip {
+            visibility: hidden;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+        .berth:hover .berth-tooltip {
+            visibility: visible;
+            opacity: 1;
+        }
+        .filtered-out {
+            opacity: 0.3;
+            pointer-events: none;
+        }
+        .modal {
+            background-color: rgba(0, 0, 0, 0.75);
+            backdrop-filter: blur(5px);
+        }
+        .input-group label {
+            color: #94a3b8;
+        }
+        .input-group input, .input-group select {
+            background-color: #334155;
+            border: 1px solid #475569;
+            color: #cbd5e1;
+            padding: 0.5rem;
+            border-radius: 0.375rem;
+        }
+    </style>
+</head>
+<body class="text-gray-200">
+
+    <header class="bg-gray-900 shadow-lg p-4">
+        <div class="container mx-auto flex justify-between items-center">
+            <h1 class="text-3xl font-bold text-amber-500">IR Booking</h1>
+            <div class="text-sm text-gray-400">
+                <span id="user-info">Loading user...</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="container mx-auto p-4 md:p-8">
+        <section id="search-section" class="bg-gray-800 p-6 rounded-lg shadow-xl">
+            <h2 class="text-2xl font-semibold mb-4 text-amber-500">Plan Your Journey</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4 items-end">
+                <div class="md:col-span-1">
+                    <label for="from" class="block text-sm font-medium text-gray-400">From</label>
+                    <input type="text" id="from" list="station-list" class="mt-1 block w-full rounded-md border border-gray-600 bg-gray-700 text-gray-200 shadow-sm focus:ring-amber-500 focus:border-amber-500">
+                </div>
+                <div class="md:col-span-1">
+                    <label for="to" class="block text-sm font-medium text-gray-400">To</label>
+                    <input type="text" id="to" list="station-list" class="mt-1 block w-full rounded-md border border-gray-600 bg-gray-700 text-gray-200 shadow-sm focus:ring-amber-500 focus:border-amber-500">
+            <datalist id="station-list">
+                <option value="New Delhi (NDLS)"></option>
+                <option value="Mumbai Central (MMCT)"></option>
+                <option value="Lucknow (LKO)"></option>
+                <option value="Dibrugarh (DBRG)"></option>
+                <option value="Bengaluru (SBC)"></option>
+                <option value="Mumbai (CSMT)"></option>
+                <option value="Nagpur (NGP)"></option>
+                <option value="Chennai (MAS)"></option>
+                <option value="Mysuru (MYS)"></option>
+                <option value="Agartala (AGTL)"></option>
+                <option value="Bengaluru (SMVB)"></option>
+                <option value="Bhopal (BPL)"></option>
+                <option value="Patna (PNBE)"></option>
+                <option value="Ayodhya (AY)"></option>
+                <option value="Guna"></option>
+                <option value="Kolkata"></option>
+            </datalist>
+                </div>
+                <div class="md:col-span-1">
+                    <label for="date" class="block text-sm font-medium text-gray-400">Date</label>
+                    <input type="date" id="date" class="mt-1 block w-full rounded-md border border-gray-600 bg-gray-700 text-gray-200 shadow-sm focus:ring-amber-500 focus:border-amber-500">
+                </div>
+                <button id="search-btn" class="lg:col-span-2 w-full bg-amber-600 text-white font-bold py-3 px-4 rounded-md hover:bg-amber-700 transition duration-300 shadow-md">Search Trains</button>
+            </div>
+        </section>
+
+        <section id="results-section" class="hidden mt-8">
+            <div class="text-center mb-6">
+                <h2 class="text-3xl font-bold">Available Trains</h2>
+                <p class="text-gray-400 mt-2">Select a train to view details and coach layouts.</p>
+            </div>
+            
+            <div id="train-view" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8"></div>
+            
+            <div id="selected-train-details" class="hidden">
+                <div class="flex items-center space-x-4 mb-4">
+                    <button id="back-to-trains-btn" class="text-amber-500 hover:text-amber-400 transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
+                    </button>
+                    <h3 class="text-2xl font-semibold"><span id="current-train-name"></span> (<span id="current-train-id"></span>)</h3>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-4 gap-8">
+                    <div class="lg:col-span-3 bg-gray-800 p-6 rounded-lg shadow-xl">
+                        <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 border-b border-gray-700 pb-4">
+                            <div>
+                                <div id="train-summary" class="mt-2 text-sm text-gray-400 italic"></div>
+                                <div id="summary-loading" class="hidden text-gray-500 text-sm">Generating summary...</div>
+                            </div>
+                            <div class="mt-4 md:mt-0 flex flex-wrap gap-2 text-gray-400">
+                                <span class="bg-gray-700 px-3 py-1 rounded-full text-sm">Departs: <span id="dep-time"></span></span>
+                                <span class="bg-gray-700 px-3 py-1 rounded-full text-sm">Arrives: <span id="arr-time"></span></span>
+                            </div>
+                        </div>
+
+                        <h4 class="text-lg font-semibold text-gray-300 mt-4 mb-2">Select a Coach:</h4>
+                        <div id="coach-view" class="flex flex-wrap gap-4 p-4 rounded-lg"></div>
+
+                        <div class="mt-6">
+                             <h4 class="text-lg font-semibold text-gray-300 mt-4 mb-2">Coach Layout: <span id="current-coach-type" class="text-amber-500"></span> - <span id="current-coach-id" class="text-amber-500"></span></h4>
+                             <div class="flex justify-between items-center mb-4">
+                                 <div id="legend" class="flex flex-wrap space-x-4 text-sm items-center mt-2">
+                                     <div class="flex items-center"><span class="w-4 h-4 rounded-full bg-emerald-400 mr-2"></span>Available</div>
+                                     <div class="flex items-center"><span class="w-4 h-4 rounded-full bg-rose-600 mr-2"></span>Booked</div>
+                                     <div class="flex items-center"><span class="w-4 h-4 rounded-full bg-sky-500 mr-2"></span>Quota</div>
+                                     <div class="flex items-center"><span class="w-4 h-4 rounded-full bg-fuchsia-400 mr-2"></span>Selected</div>
+                                 </div>
+                             </div>
+                             <div id="coach-layout" class="grid grid-cols-3 md:grid-cols-4 lg:grid-cols-9 gap-2 p-4 bg-gray-900 rounded-lg border border-gray-700"></div>
+                        </div>
+                    </div>
+
+                    <div class="lg:col-span-1 space-y-6">
+                          <div class="bg-gray-800 p-6 rounded-lg shadow-xl">
+                              <h3 class="text-xl font-semibold mb-4 border-b border-gray-700 pb-2">Filter Berths</h3>
+                              <div id="filters" class="space-y-3">
+                                  <div>
+                                      <h4 class="font-medium text-gray-400 mb-2">Berth Type</h4>
+                                      <div class="flex flex-wrap gap-2">
+                                          <button data-filter="L" class="filter-btn flex-grow px-3 py-1 text-sm border rounded-md border-gray-600 bg-gray-700 hover:bg-amber-800 hover:border-amber-500 transition-colors">Lower</button>
+                                          <button data-filter="M" class="filter-btn flex-grow px-3 py-1 text-sm border rounded-md border-gray-600 bg-gray-700 hover:bg-amber-800 hover:border-amber-500 transition-colors">Middle</button>
+                                          <button data-filter="U" class="filter-btn flex-grow px-3 py-1 text-sm border rounded-md border-gray-600 bg-gray-700 hover:bg-amber-800 hover:border-amber-500 transition-colors">Upper</button>
+                                          <button data-filter="SL" class="filter-btn flex-grow px-3 py-1 text-sm border rounded-md border-gray-600 bg-gray-700 hover:bg-amber-800 hover:border-amber-500 transition-colors">Side Lower</button>
+                                          <button data-filter="SU" class="filter-btn flex-grow px-3 py-1 text-sm border rounded-md border-gray-600 bg-gray-700 hover:bg-amber-800 hover:border-amber-500 transition-colors">Side Upper</button>
+                                      </div>
+                                  </div>
+                                  <button id="clear-filters" class="mt-2 w-full text-center text-sm text-amber-600 hover:underline">Clear Filters</button>
+                              </div>
+                          </div>
+                          <div id="booking-summary-card" class="bg-gray-800 p-6 rounded-lg shadow-xl">
+                              <h3 class="text-xl font-semibold mb-4 border-b border-gray-700 pb-2">Your Selection</h3>
+                              <div id="selected-berths-list" class="space-y-2 mb-4 min-h-[50px]">
+                                  <p class="text-gray-500 italic text-sm">No berths selected yet.</p>
+                              </div>
+                              <div class="border-t border-gray-700 pt-4">
+                                  <div class="flex justify-between items-center font-bold text-lg mb-2">
+                                      <span>Total Fare:</span>
+                                      <span id="total-fare">₹ 0</span>
+                                  </div>
+                                  <button class="w-full bg-amber-600 text-white font-bold py-3 px-4 rounded-md hover:bg-amber-700 transition duration-300 disabled:bg-gray-700 disabled:cursor-not-allowed" id="book-now-btn" disabled>Book Now</button>
+                              </div>
+                          </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="passenger-details-section" class="hidden mt-8 max-w-2xl mx-auto">
+                <div class="bg-gray-800 p-6 rounded-lg shadow-xl">
+                    <div class="flex items-center space-x-4 mb-4">
+                        <button id="back-to-layout-btn" class="text-amber-500 hover:text-amber-400 transition-colors">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
+                        </button>
+                        <h3 class="text-2xl font-semibold text-amber-500">Passenger Details</h3>
+                    </div>
+                    
+                    <div id="passenger-forms-container" class="space-y-6"></div>
+                    
+                    <div class="flex justify-end mt-6">
+                         <button id="confirm-booking-btn" class="w-full bg-emerald-600 text-white font-bold py-3 px-4 rounded-md hover:bg-emerald-700 transition duration-300">Confirm Booking</button>
+                    </div>
+                </div>
+            </div>
+
+            <section id="ticket-section" class="hidden mt-8 max-w-2xl mx-auto">
+                <div class="bg-gray-800 p-6 rounded-lg shadow-xl relative overflow-hidden">
+                    <div class="absolute inset-y-0 left-1/2 w-px border-l-2 border-dashed border-gray-600"></div>
+                    <div class="absolute top-1/2 -left-3 w-6 h-6 rounded-full bg-gray-900 border-2 border-gray-600"></div>
+                    <div class="absolute top-1/2 -right-3 w-6 h-6 rounded-full bg-gray-900 border-2 border-gray-600"></div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <h3 class="text-2xl font-bold text-amber-500 mb-2">E-Ticket</h3>
+                            <p class="text-xs text-gray-400">Booking ID: <span id="ticket-booking-id"></span></p>
+                            <div class="mt-4">
+                                <p class="text-sm font-semibold">Passenger Details:</p>
+                                <ul id="ticket-passenger-list" class="list-disc list-inside text-gray-300 text-sm mt-1"></ul>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <img id="qr-code" src="" alt="QR Code" class="h-24 w-24 ml-auto mb-2">
+                            <div class="flex items-center justify-end text-sm text-gray-400">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-1 text-emerald-400" viewBox="0 0 20 20" fill="currentColor">
+                                    <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
+                                </svg>
+                                <span>Confirmed</span>
+                            </div>
+                            <div class="text-sm font-semibold text-gray-300 mt-2">
+                                Total Fare: <span id="ticket-fare" class="text-amber-500"></span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-6 border-t-2 border-dashed border-gray-600 pt-4">
+                        <h4 class="text-lg font-semibold text-gray-300 mb-2" id="ticket-train-info"></h4>
+                        <div class="flex justify-between items-center text-gray-400 text-sm">
+                            <span><span id="ticket-from" class="font-bold text-gray-200"></span> to <span id="ticket-to" class="font-bold text-gray-200"></span></span>
+                            <span>Date: <span id="ticket-date"></span></span>
+                        </div>
+                        <div class="mt-2 text-sm text-gray-300">
+                            <p>Coach: <span id="ticket-coach" class="font-semibold"></span></p>
+                            <p>Berths: <span id="ticket-berths" class="font-semibold"></span></p>
+                        </div>
+                    </div>
+                    <button id="download-ticket-btn" class="mt-6 w-full bg-blue-600 text-white font-bold py-2 px-4 rounded-md hover:bg-blue-700 transition duration-300">Download Ticket</button>
+                </div>
+            </section>
+        </section>
+
+        <section id="bookings-history" class="mt-8">
+            <h2 class="text-3xl font-bold mb-4">My Confirmed Bookings</h2>
+            <div id="booking-list" class="bg-gray-800 p-6 rounded-lg shadow-xl">
+                <p class="text-gray-500 italic text-sm">No bookings found. Book a ticket to see it here!</p>
+            </div>
+        </section>
+    </main>
+
+    <div id="modal" class="modal fixed inset-0 z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-gray-800 p-8 rounded-lg shadow-2xl max-w-sm w-full relative">
+            <h3 class="text-xl font-bold text-amber-500 mb-4">Notice</h3>
+            <p id="modal-message" class="text-gray-300"></p>
+            <button id="modal-close-btn" class="mt-6 w-full bg-amber-600 text-white font-bold py-2 rounded-md hover:bg-amber-700 transition-colors">OK</button>
+        </div>
+    </div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, collection, addDoc, onSnapshot, query } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // Global variables for Firebase configuration, provided by the environment
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+    const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+    let db, auth, userId;
+    const FIREBASE_COLLECTION_PATH = `/artifacts/${appId}/users`;
+    
+    // Check if a valid firebaseConfig is present before initialization
+    if (Object.keys(firebaseConfig).length > 0) {
+        try {
+            const app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+            
+            async function authUser() {
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                userId = auth.currentUser.uid;
+                document.getElementById('user-info').textContent = `User ID: ${userId}`;
+                console.log("Firebase initialized successfully. User authenticated.");
+                setupBookingHistoryListener();
+            }
+            authUser();
+
+        } catch (e) {
+            console.error("Error initializing Firebase:", e);
+        }
+    } else {
+        console.error("Firebase config not provided. Running in demo mode without persistence.");
+        document.getElementById('user-info').textContent = `User ID: Demo Mode`;
+    }
+
+    const API_KEY = "";
+    const API_URL_TEXT = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${API_KEY}`;
+
+    // Train data with more routes and dynamic fares
+    const trainsData = [
+        { id: '12952', name: 'Rajdhani Express', from: 'New Delhi (NDLS)', to: 'Mumbai Central (MMCT)', coaches: ['A1', 'A2', 'B1', 'B2', 'B3', 'S1', 'S2', 'S3', 'F1'], coachTypes: { 'A': 'AC 2 Tier', 'B': 'AC 3 Tier', 'S': 'Sleeper', 'F': 'Family' }, fare: { 'A': 2850, 'B': 2000, 'S': 750, 'F': 1800 }, departure: '17:15', arrival: '08:35' },
+        { id: '11952', name: 'Sabarmati Express', from: 'New Delhi (NDLS)', to: 'Mumbai Central (MMCT)', coaches: ['A1', 'A2', 'B1', 'B2', 'B3', 'S1', 'S2', 'S3', 'F1'], coachTypes: { 'A': 'AC 2 Tier', 'B': 'AC 3 Tier', 'S': 'Sleeper', 'F': 'Family' }, fare: { 'A': 2850, 'B': 2000, 'S': 750, 'F': 1800 }, departure: '19:15', arrival: '10:35' },
+        { id: '13765', name: 'BDTS Garibrath Express', from: 'New Delhi (NDLS)', to: 'Mumbai Central (MMCT)', coaches: ['A1', 'A2', 'B1', 'B2', 'B3', 'S1', 'S2', 'S3', 'F1'], coachTypes: { 'A': 'AC 2 Tier', 'B': 'AC 3 Tier', 'S': 'Sleeper', 'F': 'Family' }, fare: { 'A': 2850, 'B': 2000, 'S': 750, 'F': 1800 }, departure: '16:30', arrival: '09:15' },
+        { id: '12020', name: 'Shatabdi Express', from: 'New Delhi (NDLS)', to: 'Lucknow (LKO)', coaches: ['C1', 'C2', 'E1', 'F1'], coachTypes: { 'C': 'AC Chair Car', 'E': 'Executive Class', 'F': 'Family' }, fare: { 'C': 950, 'E': 1500,'F': 1200 }, departure: '06:10', arrival: '12:55' },
+        { id: '12140', name: 'Rajdhani Express', from: 'New Delhi (NDLS)', to: 'Lucknow (LKO)', coaches: ['C1', 'C2', 'E1', 'F1'], coachTypes: { 'C': 'AC Chair Car', 'E': 'Executive Class', 'F': 'Family' }, fare: { 'C': 950, 'E': 1500,'F': 1200 }, departure: '07:10', arrival: '01:55' },
+        { id: '12424', name: 'Dibrugarh Rajdhani', from: 'New Delhi (NDLS)', to: 'Dibrugarh (DBRG)', coaches: ['A1', 'A2', 'B1', 'B2', 'B3', 'B4', 'B5', 'S1', 'S2', 'S3', 'S4', 'S5', 'F1'], coachTypes: { 'A': 'AC 2 Tier', 'B': 'AC 3 Tier', 'S': 'Sleeper', 'F': 'Family' }, fare: { 'A': 4200, 'B': 3100, 'S': 1200, 'F': 2000 }, departure: '16:00', arrival: '19:00' },
+        { id: '12628', name: 'Karnataka Express', from: 'New Delhi (NDLS)', to: 'Bengaluru (SBC)', coaches: ['H1', 'A1', 'A2', 'B1', 'B2', 'B3', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'F1'], coachTypes: { 'H': 'AC First Class', 'A': 'AC 2 Tier', 'B': 'AC 3 Tier', 'S': 'Sleeper', 'F': 'Family' }, fare: { 'H': 6100, 'A': 3900, 'B': 2700, 'S': 1050 ,'F': 2500}, departure: '20:20', arrival: '06:40' },
+        { id: '12261', name: 'Duronto Express', from: 'Mumbai (CSMT)', to: 'Nagpur (NGP)', coaches: ['A1', 'A2', 'B1', 'B2', 'B3', 'B4', 'F1'], coachTypes: { 'A': 'AC 2 Tier', 'B': 'AC 3 Tier', 'F': 'Family' }, fare: { 'A': 2200, 'B': 1500 ,'F': 1600}, departure: '17:05', arrival: '06:00' },
+        { id: '12685', name: 'Intercity Express', from: 'Chennai (MAS)', to: 'Mysuru (MYS)', coaches: ['D1', 'D2', 'D3', 'F1'], coachTypes: { 'D': 'Second Seating', 'F': 'Family' }, fare: { 'D': 350,'F': 300 }, departure: '13:30', arrival: '20:20' },
+        { id: '12503', name: 'Humsafar Express', from: 'Agartala (AGTL)', to: 'Bengaluru (SMVB)', coaches: ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'F1'], coachTypes: { 'B': 'AC 3 Tier', 'F': 'Family' }, fare: { 'B': 3800,'F': 1000 }, departure: '19:00', arrival: '22:00' },
+        { id: '19483', name: 'ADI SHC Express', from: 'Bhopal (BPL)', to: 'Patna (PNBE)', coaches: ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', "F1"], coachTypes: { 'B': 'AC 3 Tier', 'F': "Family"}, fare: { 'B': 3800, 'F':4000 }, departure: '17:45', arrival: '12:45' },
+        { id: '12952', name: 'GWL Intersity Express', from: 'Bhopal (BPL)', to: 'Guna', coaches: ['A1', 'A2', 'B1', 'B2', 'B3', 'S1', 'S2', 'S3', 'F1'], coachTypes: { 'A': 'AC 2 Tier', 'B': 'AC 3 Tier', 'S': 'Sleeper', 'F': 'Family' }, fare: { 'A': 1500, 'B': 1200, 'S': 500, 'F': 1000 }, departure: '15:15', arrival: '19:35' },
+    ];
+
+    const berthData = {
+    'AC First Class': { totalBerths: 22, types: ['L', 'U'] },
+    'AC 2 Tier': { totalBerths: 46, types: ['L', 'U', 'SL', 'SU'] },
+    'AC 3 Tier': { totalBerths: 72, types: ['L', 'M', 'U', 'SL', 'SU'] },
+    'Sleeper': { totalBerths: 72, types: ['L', 'M', 'U', 'SL', 'SU'] },
+    'AC Chair Car': { totalBerths: 73, types: ['Window', 'Aisle'] },
+    'Executive Class': { totalBerths: 56, types: ['Window', 'Aisle'] },
+    'Second Seating': { totalBerths: 108, types: ['Window', 'Middle', 'Aisle'] },
+    'Family': { totalBerths: 24, types: ['Family'] }
+    };
+
+    let selectedTrain = null;
+    let selectedCoach = null;
+    let selectedBerths = [];
+    let activeFilters = [];
+
+    const searchBtn = document.getElementById('search-btn');
+    const resultsSection = document.getElementById('results-section');
+    const trainView = document.getElementById('train-view');
+    const selectedTrainDetails = document.getElementById('selected-train-details');
+    const passengerDetailsSection = document.getElementById('passenger-details-section');
+    const ticketSection = document.getElementById('ticket-section');
+    const currentTrainNameSpan = document.getElementById('current-train-name');
+    const currentTrainIdSpan = document.getElementById('current-train-id');
+    const currentCoachTypeSpan = document.getElementById('current-coach-type');
+    const currentCoachIdSpan = document.getElementById('current-coach-id');
+    const trainSummary = document.getElementById('train-summary');
+    const summaryLoading = document.getElementById('summary-loading');
+    const coachView = document.getElementById('coach-view');
+    const coachLayout = document.getElementById('coach-layout');
+    const filtersContainer = document.getElementById('filters');
+    const clearFiltersBtn = document.getElementById('clear-filters');
+    const selectedBerthsList = document.getElementById('selected-berths-list');
+    const totalFareSpan = document.getElementById('total-fare');
+    const bookNowBtn = document.getElementById('book-now-btn');
+    const confirmBookingBtn = document.getElementById('confirm-booking-btn');
+    const backToTrainsBtn = document.getElementById('back-to-trains-btn');
+    const backToLayoutBtn = document.getElementById('back-to-layout-btn');
+    const passengerFormsContainer = document.getElementById('passenger-forms-container');
+    const bookingList = document.getElementById('booking-list');
+    const modal = document.getElementById('modal');
+    const modalMessage = document.getElementById('modal-message');
+    const modalCloseBtn = document.getElementById('modal-close-btn');
+    const downloadTicketBtn = document.getElementById('download-ticket-btn');
+
+    function showModal(message) {
+        modalMessage.textContent = message;
+        modal.classList.remove('hidden');
+    }
+
+    modalCloseBtn.addEventListener('click', () => {
+        modal.classList.add('hidden');
+    });
+
+    function setupBookingHistoryListener() {
+        if (!db) return;
+        const bookingsPath = `${FIREBASE_COLLECTION_PATH}/${userId}/bookings`;
+        const q = query(collection(db, bookingsPath));
+
+        onSnapshot(q, (snapshot) => {
+            if (snapshot.empty) {
+                bookingList.innerHTML = `<p class="text-gray-500 italic text-sm">No bookings found. Book a ticket to see it here!</p>`;
+                return;
+            }
+            bookingList.innerHTML = '';
+            snapshot.forEach(doc => {
+                const booking = doc.data();
+                const bookingEl = document.createElement('div');
+                bookingEl.className = 'bg-gray-700 p-4 rounded-lg shadow-md mb-2';
+                const passengerCount = booking.passengers ? booking.passengers.length : 0;
+                bookingEl.innerHTML = `
+                    <div class="flex justify-between items-center mb-2">
+                        <h4 class="font-bold text-amber-400">${booking.trainName} (${booking.trainId})</h4>
+                        <span class="text-sm text-gray-400">Booking ID: ${doc.id.substring(0, 8)}...</span>
+                    </div>
+                    <p class="text-sm"><strong>Route:</strong> ${booking.from} to ${booking.to}</p>
+                    <p class="text-sm"><strong>Date:</strong> ${booking.date}</p>
+                    <p class="text-sm"><strong>Berths:</strong> ${booking.berths.map(b => `${b.coach}-${b.id}`).join(', ')}</p>
+                    <p class="text-sm"><strong>Total Passengers:</strong> ${passengerCount}</p>
+                    <p class="text-sm"><strong>Total Fare:</strong> ₹ ${booking.totalFare.toLocaleString('en-IN')}</p>
+                `;
+                bookingList.appendChild(bookingEl);
+            });
+        }, (error) => {
+            console.error("Error listening to bookings:", error);
+            bookingList.innerHTML = `<p class="text-red-400">Error loading bookings. Check the console for details.</p>`;
+        });
+    }
+
+    function init() {
+        const today = new Date().toISOString().split('T')[0];
+        document.getElementById('date').value = today;
+        searchBtn.addEventListener('click', () => {
+            resultsSection.classList.remove('hidden');
+            renderTrainView();
+            selectedTrainDetails.classList.add('hidden');
+            passengerDetailsSection.classList.add('hidden');
+            ticketSection.classList.add('hidden');
+        });
+        
+        backToTrainsBtn.addEventListener('click', () => {
+            selectedTrainDetails.classList.add('hidden');
+            renderTrainView();
+        });
+
+        backToLayoutBtn.addEventListener('click', () => {
+            passengerDetailsSection.classList.add('hidden');
+            selectedTrainDetails.classList.remove('hidden');
+            ticketSection.classList.add('hidden');
+        });
+
+        filtersContainer.addEventListener('click', handleFilterClick);
+        clearFiltersBtn.addEventListener('click', clearFilters);
+        bookNowBtn.addEventListener('click', showPassengerDetailsForm);
+        confirmBookingBtn.addEventListener('click', handleConfirmBooking);
+        downloadTicketBtn.addEventListener('click', () => {
+            window.print();
+        });
+    }
+
+    async function fetchTrainSummary(trainName, trainId) {
+        summaryLoading.classList.remove('hidden');
+        trainSummary.textContent = '';
+        const prompt = `Provide a very concise, one-sentence summary for the ${trainName} train with number ${trainId} on Indian Railways. Mention if it is a superfast, express, or local train and its primary type (e.g., premium, fast intercity).`;
+        
+        const payload = {
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: {
+                responseModalities: ["TEXT"]
+            },
+            model: "gemini-2.5-flash-preview-05-20"
+        };
+        
+        try {
+            const response = await fetch(API_URL_TEXT, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            
+            const result = await response.json();
+            const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+            trainSummary.textContent = text || 'Could not retrieve train summary.';
+        } catch (e) {
+            console.error("Error fetching train summary:", e);
+            trainSummary.textContent = 'Failed to fetch train summary.';
+        } finally {
+            summaryLoading.classList.add('hidden');
+        }
+    }
+
+    function renderTrainView() {
+        trainView.innerHTML = '';
+        const fromInput = document.getElementById('from').value.trim();
+        const toInput = document.getElementById('to').value.trim();
+        const filteredTrains = trainsData.filter(train =>
+            train.from.toLowerCase() === fromInput.toLowerCase() &&
+            train.to.toLowerCase() === toInput.toLowerCase()
+        );
+
+        if (filteredTrains.length === 0) {
+            trainView.innerHTML = `<div class="text-center text-gray-400 col-span-full py-8">No trains found for the selected route.</div>`;
+            return;
+        }
+
+        filteredTrains.forEach(train => {
+            const trainEl = document.createElement('div');
+            trainEl.className = `train-card cursor-pointer bg-gray-900 p-6 rounded-xl shadow-lg border border-gray-700`;
+            trainEl.dataset.trainId = train.id;
+            trainEl.innerHTML = `
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="text-xl font-bold text-amber-500">${train.name}</h3>
+                    <span class="text-gray-400 text-sm">#${train.id}</span>
+                </div>
+                <p class="text-gray-400 text-sm mb-4">${train.from} to ${train.to}</p>
+                <div class="flex justify-between items-center text-sm text-gray-400">
+                    <span class="flex items-center"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>Departs: ${train.departure}</span>
+                    <span class="flex items-center"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1 text-rose-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>Arrives: ${train.arrival}</span>
+                </div>
+            `;
+            trainView.appendChild(trainEl);
+        });
+
+        trainView.addEventListener('click', e => {
+            const trainCard = e.target.closest('.train-card');
+            if (trainCard) {
+                const trainId = trainCard.dataset.trainId;
+                selectedTrain = filteredTrains.find(t => t.id === trainId);
+                selectedTrainDetails.classList.remove('hidden');
+                document.querySelectorAll('.train-card').forEach(card => card.classList.remove('border-amber-500', 'bg-gray-800'));
+                trainCard.classList.add('border-amber-500', 'bg-gray-800');
+
+                currentTrainNameSpan.textContent = selectedTrain.name;
+                currentTrainIdSpan.textContent = selectedTrain.id;
+                document.getElementById('dep-time').textContent = selectedTrain.departure;
+                document.getElementById('arr-time').textContent = selectedTrain.arrival;
+
+                fetchTrainSummary(selectedTrain.name, selectedTrain.id);
+                renderCoachView();
+            }
+        });
+    }
+
+    function renderCoachView() {
+        coachView.innerHTML = '';
+        selectedBerths = [];
+        updateBookingSummary();
+        selectedCoach = selectedTrain.coaches[0];
+        
+        selectedTrain.coaches.forEach(coachId => {
+            const coachEl = document.createElement('button');
+            coachEl.className = `coach-selector bg-gray-700 text-sm px-4 py-2 rounded-md border border-gray-600 font-semibold`;
+            coachEl.textContent = coachId;
+            coachEl.dataset.coachId = coachId;
+            if (coachId === selectedCoach) {
+                coachEl.classList.add('bg-amber-600', 'text-white');
+            }
+            coachView.appendChild(coachEl);
+        });
+
+        coachView.addEventListener('click', e => {
+            if (e.target.matches('.coach-selector')) {
+                selectedCoach = e.target.dataset.coachId;
+                document.querySelectorAll('.coach-selector').forEach(c => c.classList.remove('bg-amber-600', 'text-white'));
+                e.target.classList.add('bg-amber-600', 'text-white');
+                renderBerthLayout();
+            }
+        });
+
+        renderBerthLayout();
+    }
+
+    function renderBerthLayout() {
+        coachLayout.innerHTML = '';
+        const coachTypeKey = selectedCoach.charAt(0);
+        const coachType = selectedTrain.coachTypes[coachTypeKey];
+        currentCoachTypeSpan.textContent = coachType;
+        currentCoachIdSpan.textContent = selectedCoach;
+
+        const layoutConfig = berthData[coachType];
+        if (!layoutConfig) {
+            coachLayout.innerHTML = `<p class="text-center text-gray-500 col-span-full">Layout not available for this coach type.</p>`;
+            return;
+        }
+
+        const berths = Array.from({ length: layoutConfig.totalBerths }, (_, i) => {
+            const berthNum = i + 1;
+            let type;
+            let gender = null;
+            const rand = Math.random();
+            let status;
+
+            if (coachType === 'Family') {
+                type = 'Family';
+                gender = (berthNum % 2 === 0) ? 'female' : 'male';
+            } else if (["Sleeper", "AC 3 Tier"].includes(coachType)) {
+                const mod8 = berthNum % 8;
+                if (mod8 === 1 || mod8 === 4) type = 'L';
+                else if (mod8 === 2 || mod8 === 5) type = 'M';
+                else if (mod8 === 3 || mod8 === 6) type = 'U';
+                else if (mod8 === 7) type = 'SL';
+                else type = 'SU';
+            } else if (["AC 2 Tier", "AC First Class"].includes(coachType)) {
+                const mod6 = berthNum % 6;
+                if (mod6 === 1 || mod6 === 4) type = 'L';
+                else if (mod6 === 2 || mod6 === 5) type = 'U';
+                else if (mod6 === 3) type = 'SL';
+                else type = 'SU';
+            } else {
+                type = layoutConfig.types[i % layoutConfig.types.length];
+            }
+
+            if (rand < 0.2) {
+                status = 'booked';
+            } else if (rand < 0.3) {
+                status = 'quota';
+            } else {
+                status = 'available';
+            }
+
+            return {
+                id: berthNum,
+                type: type,
+                status: status,
+                coach: selectedCoach,
+                gender: gender
+            };
+        });
+
+        berths.forEach(berth => {
+            const berthEl = document.createElement('div');
+            let bgColor, tooltipText;
+            switch (berth.status) {
+                case 'booked':
+                    bgColor = 'bg-rose-600';
+                    tooltipText = 'Booked';
+                    berthEl.classList.add('unavailable');
+                    break;
+                case 'quota':
+                    bgColor = 'bg-sky-500';
+                    tooltipText = 'Quota (Senior Citizen/Ladies)';
+                    berthEl.classList.add('unavailable');
+                    break;
+                case 'available':
+                    bgColor = 'bg-emerald-400';
+                    tooltipText = `Available - ${berth.type}`;
+                    break;
+                default:
+                    bgColor = 'bg-gray-500';
+                    tooltipText = 'N/A';
+                    berthEl.classList.add('unavailable');
+            }
+
+            const isSelected = selectedBerths.some(b => b.id === berth.id && b.coach === selectedCoach);
+            if (isSelected) {
+                bgColor = 'bg-fuchsia-400';
+                berthEl.classList.add('selected');
+            }
+
+            berthEl.className = `berth relative p-2 text-center text-xs font-semibold ${bgColor} text-gray-900`;
+            berthEl.dataset.berthId = berth.id;
+            berthEl.dataset.berthType = berth.type;
+            berthEl.dataset.berthStatus = berth.status;
+            berthEl.innerHTML = `${berth.id} <br> <span class="text-[0.6rem] font-medium">${berth.type}</span>
+                                 <div class="berth-tooltip absolute bottom-full left-1/2 -translate-x-1/2 p-1 text-xs text-white bg-gray-700 rounded-md whitespace-nowrap">${tooltipText}</div>`;
+
+            if (berth.status === 'available') {
+                berthEl.addEventListener('click', () => toggleBerthSelection(berth));
+            }
+
+            coachLayout.appendChild(berthEl);
+        });
+
+        applyFilters();
+    }
+
+    function toggleBerthSelection(berth) {
+        const index = selectedBerths.findIndex(b => b.id === berth.id && b.coach === berth.coach);
+        const berthEl = document.querySelector(`.berth[data-berth-id="${berth.id}"]`);
+        
+        if (index > -1) {
+            selectedBerths.splice(index, 1);
+            berthEl.classList.remove('selected', 'bg-fuchsia-400');
+            berthEl.classList.add('bg-emerald-400');
+        } else {
+            if (selectedBerths.length >= 6) {
+                showModal('You can book a maximum of 6 berths at once.');
+                return;
+            }
+            selectedBerths.push(berth);
+            berthEl.classList.add('selected', 'bg-fuchsia-400');
+            berthEl.classList.remove('bg-emerald-400');
+        }
+        updateBookingSummary();
+    }
+
+    function updateBookingSummary() {
+        selectedBerthsList.innerHTML = '';
+        if (selectedBerths.length === 0) {
+            selectedBerthsList.innerHTML = `<p class="text-gray-500 italic text-sm">No berths selected yet.</p>`;
+            totalFareSpan.textContent = '₹ 0';
+            bookNowBtn.disabled = true;
+            return;
+        }
+
+        const coachFare = selectedTrain.fare[selectedCoach.charAt(0)];
+        const totalFare = selectedBerths.length * coachFare;
+        totalFareSpan.textContent = `₹ ${totalFare.toLocaleString('en-IN')}`;
+        bookNowBtn.disabled = false;
+
+        selectedBerths.forEach(berth => {
+            const li = document.createElement('li');
+            li.className = 'flex justify-between items-center bg-gray-700 p-2 rounded-md text-sm';
+            li.innerHTML = `<span>Coach ${berth.coach} - Berth ${berth.id} (${berth.type})</span>
+                            <button data-berth-id="${berth.id}" class="remove-berth-btn text-rose-400 hover:text-rose-300 transition-colors">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>
+                            </button>`;
+            selectedBerthsList.appendChild(li);
+        });
+
+        document.querySelectorAll('.remove-berth-btn').forEach(btn => {
+            btn.addEventListener('click', e => {
+                const berthId = parseInt(e.currentTarget.dataset.berthId);
+                const berthToRemove = selectedBerths.find(b => b.id === berthId && b.coach === selectedCoach);
+                if (berthToRemove) {
+                    toggleBerthSelection(berthToRemove);
+                }
+            });
+        });
+    }
+
+    function handleFilterClick(e) {
+        const filterBtn = e.target.closest('.filter-btn');
+        if (!filterBtn) return;
+
+        const filter = filterBtn.dataset.filter;
+        if (activeFilters.includes(filter)) {
+            activeFilters = activeFilters.filter(f => f !== filter);
+            filterBtn.classList.remove('bg-amber-600', 'text-white');
+            filterBtn.classList.add('bg-gray-700');
+        } else {
+            activeFilters.push(filter);
+            filterBtn.classList.add('bg-amber-600', 'text-white');
+            filterBtn.classList.remove('bg-gray-700');
+        }
+        applyFilters();
+    }
+
+    function clearFilters() {
+        activeFilters = [];
+        document.querySelectorAll('.filter-btn').forEach(btn => {
+            btn.classList.remove('bg-amber-600', 'text-white');
+            btn.classList.add('bg-gray-700');
+        });
+        applyFilters();
+    }
+
+    function applyFilters() {
+        const berths = document.querySelectorAll('#coach-layout .berth');
+        berths.forEach(berthEl => {
+            const berthType = berthEl.dataset.berthType;
+            if (activeFilters.length === 0 || activeFilters.includes(berthType)) {
+                berthEl.classList.remove('filtered-out');
+            } else {
+                berthEl.classList.add('filtered-out');
+            }
+        });
+    }
+
+    function showPassengerDetailsForm() {
+        if (selectedBerths.length === 0) {
+            showModal("Please select at least one berth to proceed.");
+            return;
+        }
+
+        passengerDetailsSection.classList.remove('hidden');
+        selectedTrainDetails.classList.add('hidden');
+        passengerFormsContainer.innerHTML = '';
+
+        selectedBerths.forEach((berth, index) => {
+            const formHtml = `
+                <div class="passenger-form p-4 border border-gray-700 rounded-md">
+                    <h4 class="font-semibold text-gray-300">Passenger ${index + 1} (Berth ${berth.id}, Coach ${berth.coach})</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-2">
+                        <div class="input-group">
+                            <label for="name" class="block text-sm">Full Name</label>
+                            <input type="text" id="name" class="w-full">
+                        </div>
+                        <div class="input-group">
+                            <label for="age" class="block text-sm">Age</label>
+                            <input type="number" id="age" min="1" max="120" class="w-full">
+                        </div>
+                        <div class="input-group">
+                            <label for="gender" class="block text-sm">Gender</label>
+                            <select id="gender" class="w-full">
+                                <option value="">Select</option>
+                                <option value="male">Male</option>
+                                <option value="female">Female</option>
+                                <option value="other">Other</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            `;
+            passengerFormsContainer.insertAdjacentHTML('beforeend', formHtml);
+        });
+    }
+
+    async function handleConfirmBooking() {
+        const passengers = [];
+        let allValid = true;
+        document.querySelectorAll('.passenger-form').forEach((form, index) => {
+            const name = form.querySelector('#name').value;
+            const age = form.querySelector('#age').value;
+            const gender = form.querySelector('#gender').value;
+
+            if (!name || !age || !gender) {
+                allValid = false;
+            }
+            passengers.push({ name, age, gender, berth: selectedBerths[index] });
+        });
+
+        if (!allValid) {
+            showModal('Please fill out all passenger details.');
+            return;
+        }
+
+        const bookingData = {
+            trainId: selectedTrain.id,
+            trainName: selectedTrain.name,
+            from: document.getElementById('from').value,
+            to: document.getElementById('to').value,
+            date: document.getElementById('date').value,
+            coach: selectedCoach,
+            berths: selectedBerths,
+            totalFare: selectedBerths.length * selectedTrain.fare[selectedCoach.charAt(0)],
+            passengers: passengers,
+            bookingDate: new Date().toISOString()
+        };
+        
+        // Add to Firebase (if available)
+        if (db && userId) {
+            try {
+                const docRef = await addDoc(collection(db, `${FIREBASE_COLLECTION_PATH}/${userId}/bookings`), bookingData);
+                console.log("Booking added with ID: ", docRef.id);
+                showModal('Booking successful! Your ticket has been generated.');
+                showTicket(bookingData, docRef.id);
+            } catch (e) {
+                console.error("Error adding document: ", e);
+                showModal('Booking failed. Please try again.');
+            }
+        } else {
+            // Fallback for demo mode
+            showModal('Booking successful! Your ticket has been generated. (Demo Mode - Not saved)');
+            showTicket(bookingData, 'DEMO-' + Math.random().toString(36).substr(2, 9).toUpperCase());
+        }
+
+        // Hide sections and show the ticket
+        document.getElementById('passenger-details-section').classList.add('hidden');
+        document.getElementById('ticket-section').classList.remove('hidden');
+    }
+
+    function showTicket(bookingData, bookingId) {
+        // Populate the ticket card with booking data
+        document.getElementById('ticket-booking-id').textContent = bookingId;
+        document.getElementById('ticket-train-info').textContent = `${bookingData.trainName} (${bookingData.trainId})`;
+        document.getElementById('ticket-from').textContent = bookingData.from;
+        document.getElementById('ticket-to').textContent = bookingData.to;
+        document.getElementById('ticket-date').textContent = bookingData.date;
+        document.getElementById('ticket-coach').textContent = bookingData.coach;
+        document.getElementById('ticket-berths').textContent = bookingData.berths.map(b => `${b.id} (${b.type})`).join(', ');
+        document.getElementById('ticket-fare').textContent = `₹ ${bookingData.totalFare.toLocaleString('en-IN')}`;
+
+        const passengerListEl = document.getElementById('ticket-passenger-list');
+        passengerListEl.innerHTML = '';
+        bookingData.passengers.forEach(p => {
+            const li = document.createElement('li');
+            li.textContent = `${p.name} (${p.age}, ${p.gender}) - Berth ${p.berth.id}`;
+            passengerListEl.appendChild(li);
+        });
+
+        // Generate a simple QR code (using a placeholder)
+        const qrText = `Booking ID: ${bookingId}, Train: ${bookingData.trainId}, From: ${bookingData.from}, To: ${bookingData.to}`;
+        const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=100x100&data=${encodeURIComponent(qrText)}`;
+        document.getElementById('qr-code').src = qrImageUrl;
+    }
+
+    document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
